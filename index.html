@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#173f35">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<title>Money Ledger PH</title>
+<style>
+:root{--bg:#f7f5ef;--ink:#20291f;--muted:#777265;--line:#ddd7c9;--green:#2f5d50;--gold:#a8823c;--rust:#b4432f;--card:#fffefa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.app{max-width:720px;margin:auto;padding:18px 16px 90px}.top{display:flex;justify-content:space-between;align-items:end;border-bottom:1px solid var(--line);padding:8px 0 16px}
+.kicker{font:11px monospace;letter-spacing:.18em;color:var(--gold)}h1,h2,h3{margin:0;font-family:Georgia,serif}h1{font-size:30px;margin-top:3px}.pay{font:11px monospace;color:#8a8574;text-align:right}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0}nav button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 4px;color:var(--muted);font-weight:600}nav button.active{border-color:var(--gold);color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:14px}.period{display:flex;justify-content:space-between;align-items:center;font:12px monospace;color:#6b6656}.period button{border:0;background:none;font-size:22px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}.stat label{display:block;font:10px monospace;color:#9a9484;letter-spacing:.1em}.stat b{font:18px monospace;display:block;margin-top:3px}.green{color:var(--green)}.red{color:var(--rust)}
+.row{padding:13px 0;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}.between{display:flex;justify-content:space-between;gap:10px}.bar{height:8px;background:#ece8dc;border-radius:10px;overflow:hidden;margin-top:7px}.fill{height:100%;background:var(--green);border-radius:10px}.fill.red{background:var(--rust)}.small{font-size:12px;color:var(--muted)}
+label{display:block;font:11px monospace;color:#8b8577;letter-spacing:.08em;margin-top:12px}input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:6px;background:transparent;font-size:16px;color:var(--ink)}button.primary{width:100%;margin-top:14px;border:0;border-radius:6px;padding:12px;background:var(--ink);color:white;font-weight:700}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.danger{border:0;background:none;color:var(--rust);font-size:18px}.notice{padding:11px;border-radius:6px;margin-top:12px;font-size:13px}.ok{background:#eaf0ec;color:var(--green)}.warn{background:#fbeeea;color:var(--rust)}.neutral{background:#f3efe4;color:#806f42}.tx{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}.dot{width:9px;height:9px;border-radius:50%;background:var(--green);flex:none}.txmain{flex:1;min-width:0}.txmain b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.money{font:14px monospace;white-space:nowrap}.empty{text-align:center;color:#9a9484;padding:28px 0;font-size:13px}.tools{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.secondary{width:100%;border:1px solid var(--line);border-radius:6px;padding:11px;background:var(--card);color:var(--ink);font-weight:700}
+@media(max-width:430px){.app{padding-left:12px;padding-right:12px}.grid{gap:5px}.stat b{font-size:15px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top"><div><div class="kicker">LEDGER No. 02</div><h1>Money Ledger PH</h1></div><div class="pay">PAY SCHEDULE<br>15th &amp; EOM</div></header>
+<nav id="nav"></nav><main id="main"></main>
+</div>
+<script>
+const DB="MoneyLedgerPH", STORE="state", KEY="main";
+const cats=[{id:"essentials",name:"Essentials",type:"essential"},{id:"emergency",name:"Emergency Fund",type:"emergency"},{id:"debt",name:"Debt Payoff",type:"debt"},{id:"wants",name:"Wants",type:"wants"}];
+let s={categories:cats,periods:{},transactions:[],emergencyGoal:30000,debtGoal:80000}, tab="overview",pkey=periodKey(new Date()), dbReady=false;
+
+function periodKey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+(d.getDate()<=15?"A":"B")}
+function bounds(k){let [y,m,h]=k.split("-");y=+y;m=+m-1;if(h==="A")return[new Date(y,m,1),new Date(y,m,15)];return[new Date(y,m,16),new Date(y,m+1,0)]}
+function label(k){let [a,b]=bounds(k);return a.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" – "+b.toLocaleDateString("en-US",{month:"short",day:"numeric"})}
+function shift(k,dir){let [d]=bounds(k),h=k.slice(-1);if(dir>0)return h==="A"?k.replace("-A","-B"):periodKey(new Date(d.getFullYear(),d.getMonth()+1,1));return h==="B"?k.replace("-B","-A"):periodKey(new Date(d.getFullYear(),d.getMonth()-1,16))}
+function peso(n){return "₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function pct(v){return Math.max(0,Math.min(100,v))}
+function period(){return s.periods[pkey]||{income:0,allocations:{}}}
+function spend(id){return s.transactions.filter(t=>t.periodKey===pkey&&t.catId===id).reduce((a,t)=>a+Number(t.amount),0)}
+function lifetime(id){return s.transactions.filter(t=>t.catId===id).reduce((a,t)=>a+Number(t.amount),0)}
+function reqPersist(){if(navigator.storage?.persist) navigator.storage.persist().catch(()=>{});}
+function openDB(){return new Promise((resolve,reject)=>{let r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>{dbReady=true;resolve(r.result)};r.onerror=()=>reject(r.error)})}
+async function load(){
+ try{let d=await openDB();let v=await new Promise((res,rej)=>{let r=d.transaction(STORE,"readonly").objectStore(STORE).get(KEY);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});if(v)s={...s,...v};else{let old=localStorage.getItem("money-ledger-ph-v1")||localStorage.getItem("money-ledger-state-v1");if(old){s={...s,...JSON.parse(old)};await save()}};reqPersist()}catch(e){}
+ render();
+}
+async function save(){try{let d=await openDB();await new Promise((res,rej)=>{let tx=d.transaction(STORE,"readwrite");tx.objectStore(STORE).put(s,KEY);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});reqPersist()}catch(e){}}
+function nav(){document.getElementById("nav").innerHTML=[["overview","Overview"],["budget","Budget"],["transactions","Transactions"],["goals","Goals"]].map(x=>`<button class="${tab===x[0]?"active":""}" onclick="tab='${x[0]}';render()">${x[1]}</button>`).join("")}
+function move(d){pkey=shift(pkey,d);render()}
+function header(t){return `<div class="period"><button onclick="move(-1)">‹</button><b>${t}</b><button onclick="move(1)">›</button></div>`}
+async function setPeriod(p){s.periods[pkey]={...period(),...p};await save();render()}
+async function alloc(id,v){let a={...period().allocations,[id]:v===""?"":Number(v)};await setPeriod({allocations:a})}
+async function addCat(){let n=document.getElementById("newcat").value.trim();if(!n)return;s.categories.push({id:"c"+Date.now(),name:n,type:"wants"});await save();render()}
+function overview(){
+let p=period(),income=+p.income||0,allocated=s.categories.reduce((a,c)=>a+(+p.allocations[c.id]||0),0),un=income-allocated;
+let rows=s.categories.map(c=>{let al=+p.allocations[c.id]||0,sp=spend(c.id),pc=al?pct(sp/al*100):(sp?100:0);return `<div class="row"><div class="between"><b>${c.name}</b><span class="small">${peso(sp)} / ${peso(al)}</span></div><div class="bar"><div class="fill ${sp>al&&al>0?"red":""}" style="width:${pc}%"></div></div></div>`}).join("");
+let es=lifetime("emergency"),dp=lifetime("debt");
+return `${header("This period")}<div class="card"><div class="kicker">PAY PERIOD STUB</div><div style="font:20px Georgia;margin-top:4px">${label(pkey)}</div><div class="grid"><div class="stat"><label>INCOME</label><b>${peso(income)}</b></div><div class="stat"><label>ALLOCATED</label><b>${peso(allocated)}</b></div><div class="stat"><label>UNASSIGNED</label><b class="${un<0?"red":un===0?"green":""}">${peso(un)}</b></div></div></div><div class="card"><h2>Spending by category</h2>${rows}</div><div class="two"><div class="card"><h3>Emergency Fund</h3><div style="font:20px monospace;margin-top:8px">${peso(es)} <span class="small">/ ${peso(s.emergencyGoal)}</span></div><div class="bar"><div class="fill" style="width:${pct(es/s.emergencyGoal*100)}%"></div></div></div><div class="card"><h3>Debt Paid</h3><div style="font:20px monospace;margin-top:8px">${peso(dp)} <span class="small">/ ${peso(s.debtGoal)}</span></div><div class="bar"><div class="fill red" style="width:${pct(dp/s.debtGoal*100)}%"></div></div></div></div><div class="card"><h3>Data safety</h3><p class="small">Your ledger is stored in IndexedDB and the app can request persistent storage. Still, keep a backup.</p><div class="tools"><button class="secondary" onclick="backup()">Backup data</button><button class="secondary" onclick="document.getElementById('restore').click()">Restore data</button></div><input id="restore" type="file" accept=".json,application/json" style="display:none" onchange="restore(this.files[0])"></div>`;
+}
+function budget(){
+let p=period(),income=+p.income||0,al=s.categories.reduce((a,c)=>a+(+p.allocations[c.id]||0),0),un=income-al;
+return `${header("Assign this period's income")}<div class="card"><label>INCOME THIS PERIOD</label><input type="number" value="${p.income||""}" onchange="setPeriod({income:Number(this.value)||0})" placeholder="0.00">${s.categories.map(c=>`<div class="row"><div class="between"><b>${c.name}</b><span class="small">${c.type}</span></div><input style="margin-top:7px" type="number" value="${p.allocations[c.id]??""}" onchange="alloc('${c.id}',this.value)" placeholder="0.00"></div>`).join("")}<div class="notice ${un===0?"ok":un<0?"warn":"neutral"}">${un===0?"✓ Fully assigned":un<0?"⚠ Over-assigned":"⚠ Still unassigned"} — ${peso(un)}</div><label>ADD CATEGORY</label><div class="two"><input id="newcat" placeholder="e.g. Baby expenses"><button class="primary" style="margin-top:0" onclick="addCat()">Add</button></div></div>`;
+}
+function transactions(){
+let tx=s.transactions.filter(t=>t.periodKey===pkey).sort((a,b)=>b.date.localeCompare(a.date));
+return `${header("Log a transaction")}<form class="card" onsubmit="addTx(event)"><div class="two"><div><label>CATEGORY</label><select id="tc">${s.categories.map(c=>`<option value="${c.id}">${c.name}</option>`).join("")}</select></div><div><label>AMOUNT</label><input id="ta" type="number" step="0.01" required placeholder="0.00"></div></div><div class="two"><div><label>DATE</label><input id="td" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div><label>NOTE</label><input id="tn" placeholder="e.g. Groceries"></div></div><button class="primary">＋ Add transaction</button></form><div class="card">${tx.length?tx.map(t=>{let c=s.categories.find(x=>x.id===t.catId);return `<div class="tx"><span class="dot"></span><div class="txmain"><b>${c?.name||"Uncategorized"}${t.note?" — "+t.note:""}</b><span class="small">${t.date}</span></div><span class="money">${peso(t.amount)}</span><button class="danger" onclick="delTx('${t.id}')">×</button></div>`}).join(""):`<div class="empty">No transactions logged for this period yet.</div>`}</div>`;
+}
+async function addTx(e){e.preventDefault();s.transactions.push({id:"t"+Date.now(),periodKey:pkey,catId:tc.value,amount:Number(ta.value),date:td.value,note:tn.value.trim()});await save();render()}
+async function delTx(id){s.transactions=s.transactions.filter(t=>t.id!==id);await save();render()}
+function goals(){let es=lifetime("emergency"),dp=lifetime("debt");return `<div class="card"><h2>Emergency fund</h2><p class="small">Money logged under Emergency Fund counts toward this target across all periods.</p><label>TARGET AMOUNT</label><input type="number" value="${s.emergencyGoal}" onchange="s.emergencyGoal=Number(this.value)||0;save().then(render)"><div class="between" style="margin-top:14px;font:13px monospace"><span>${peso(es)} saved</span><b>${pct(es/s.emergencyGoal*100).toFixed(0)}%</b></div><div class="bar"><div class="fill" style="width:${pct(es/s.emergencyGoal*100)}%"></div></div></div><div class="card"><h2>Debt payoff</h2><p class="small">Money logged under Debt Payoff counts toward this target.</p><label>TOTAL DEBT TO PAY OFF</label><input type="number" value="${s.debtGoal}" onchange="s.debtGoal=Number(this.value)||0;save().then(render)"><div class="between" style="margin-top:14px;font:13px monospace"><span>${peso(dp)} paid</span><b>${pct(dp/s.debtGoal*100).toFixed(0)}%</b></div><div class="bar"><div class="fill red" style="width:${pct(dp/s.debtGoal*100)}%"></div></div></div>`}
+async function backup(){let blob=new Blob([JSON.stringify({app:"Money Ledger PH",version:2,exportedAt:new Date().toISOString(),data:s},null,2)],{type:"application/json"});let a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="money-ledger-ph-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+async function restore(file){if(!file)return;try{let data=JSON.parse(await file.text());if(!data.data||!data.data.categories||!data.data.periods||!data.data.transactions)throw Error();if(confirm("Restore this backup? It will replace the current ledger data.")){s={...s,...data.data};await save();render();alert("Backup restored successfully.")}}catch(e){alert("That backup file is not valid Money Ledger data.")}}
+function render(){nav();let m=document.getElementById("main");m.innerHTML=tab==="overview"?overview():tab==="budget"?budget():tab==="transactions"?transactions():goals()}
+if("serviceWorker"in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+load();
+</script>
+</body>
+</html>
